@@ -23,6 +23,9 @@ public final class Views {
 	/** Aviso "faça login para continuar", para visitantes não logados. */
 	public static final String LOGIN_REQUIRED = ROOT + "login-required.jsp";
 
+	/** Lista de livros da loja, pagina inicial do vendedor (usada por {@code StoreBookServlet}). */
+	public static final String SELLER_STORE_BOOKS = ROOT + "seller/store-books.jsp";
+
 	private Views() {
 		// classe utilitária: não deve ser instanciada
 	}
