@@ -1,11 +1,11 @@
 package com.bittercode.service.impl;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.bittercode.constant.ResponseCode;
 import com.bittercode.constant.db.BooksDBConstants;
@@ -16,20 +16,20 @@ import com.bittercode.util.DBUtil;
 
 public class BookServiceImpl implements BookService {
 
-    private static final String getAllBooksQuery = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK;
-    private static final String getBookByIdQuery = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK
+    private static final String GET_ALL_BOOKS_QUERY = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK;
+    private static final String GET_BOOK_BY_ID_QUERY = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK
             + " WHERE " + BooksDBConstants.COLUMN_BARCODE + " = ?";
 
-    private static final String deleteBookByIdQuery = "DELETE FROM " + BooksDBConstants.TABLE_BOOK + "  WHERE "
+    private static final String DELETE_BOOK_BY_ID_QUERY = "DELETE FROM " + BooksDBConstants.TABLE_BOOK + "  WHERE "
             + BooksDBConstants.COLUMN_BARCODE + "=?";
 
-    private static final String addBookQuery = "INSERT INTO " + BooksDBConstants.TABLE_BOOK + "  VALUES(?,?,?,?,?)";
+    private static final String ADD_BOOK_QUERY = "INSERT INTO " + BooksDBConstants.TABLE_BOOK + "  VALUES(?,?,?,?,?)";
 
-    private static final String updateBookQtyByIdQuery = "UPDATE " + BooksDBConstants.TABLE_BOOK + " SET "
+    private static final String UPDATE_BOOK_QTY_BY_ID_QUERY = "UPDATE " + BooksDBConstants.TABLE_BOOK + " SET "
             + BooksDBConstants.COLUMN_QUANTITY + "=? WHERE " + BooksDBConstants.COLUMN_BARCODE
             + "=?";
 
-    private static final String updateBookByIdQuery = "UPDATE " + BooksDBConstants.TABLE_BOOK + " SET "
+    private static final String UPDATE_BOOK_BY_ID_QUERY = "UPDATE " + BooksDBConstants.TABLE_BOOK + " SET "
             + BooksDBConstants.COLUMN_NAME + "=? , "
             + BooksDBConstants.COLUMN_AUTHOR + "=?, "
             + BooksDBConstants.COLUMN_PRICE + "=?, "
@@ -40,23 +40,20 @@ public class BookServiceImpl implements BookService {
     @Override
     public Book getBookById(String bookId) throws StoreException {
         Book book = null;
-        Connection con = DBUtil.getConnection();
-        try {
-            PreparedStatement ps = con.prepareStatement(getBookByIdQuery);
+
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(GET_BOOK_BY_ID_QUERY)) {
+
             ps.setString(1, bookId);
-            ResultSet rs = ps.executeQuery();
-
-            while (rs.next()) {
-                String bCode = rs.getString(1);
-                String bName = rs.getString(2);
-                String bAuthor = rs.getString(3);
-                int bPrice = rs.getInt(4);
-                int bQty = rs.getInt(5);
-
-                book = new Book(bCode, bName, bAuthor, bPrice, bQty);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    book = mapResultSetToBook(rs);
+                }
             }
-        } catch (SQLException e) {
 
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao buscar livro por ID: " + e.getMessage());
         }
         return book;
     }
@@ -64,24 +61,18 @@ public class BookServiceImpl implements BookService {
     @Override
     public List<Book> getAllBooks() throws StoreException {
         List<Book> books = new ArrayList<Book>();
-        Connection con = DBUtil.getConnection();
 
-        try {
-            PreparedStatement ps = con.prepareStatement(getAllBooksQuery);
-            ResultSet rs = ps.executeQuery();
+        try (Connection con = DBUtil.getConnection();
+             PreparedStatement ps = con.prepareStatement(GET_ALL_BOOKS_QUERY);
+             ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
-                String bCode = rs.getString(1);
-                String bName = rs.getString(2);
-                String bAuthor = rs.getString(3);
-                int bPrice = rs.getInt(4);
-                int bQty = rs.getInt(5);
-
-                Book book = new Book(bCode, bName, bAuthor, bPrice, bQty);
-                books.add(book);
+                books.add(mapResultSetToBook(rs));
             }
-        } catch (SQLException e) {
 
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao buscar livros: " + e.getMessage());
         }
         return books;
     }
@@ -89,17 +80,20 @@ public class BookServiceImpl implements BookService {
     @Override
     public String deleteBookById(String bookId) throws StoreException {
         String response = ResponseCode.FAILURE.name();
-        Connection con = DBUtil.getConnection();
-        try {
-            PreparedStatement ps = con.prepareStatement(deleteBookByIdQuery);
+
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(DELETE_BOOK_BY_ID_QUERY)){
+
             ps.setString(1, bookId);
+
             int k = ps.executeUpdate();
             if (k == 1) {
                 response = ResponseCode.SUCCESS.name();
             }
-        } catch (Exception e) {
-            response += " : " + e.getMessage();
-            e.printStackTrace();
+
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao deletar livro: " + e.getMessage());
         }
         return response;
     }
@@ -107,9 +101,10 @@ public class BookServiceImpl implements BookService {
     @Override
     public String addBook(Book book) throws StoreException {
         String responseCode = ResponseCode.FAILURE.name();
-        Connection con = DBUtil.getConnection();
-        try {
-            PreparedStatement ps = con.prepareStatement(addBookQuery);
+
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(ADD_BOOK_QUERY)){
+
             ps.setString(1, book.getBarcode());
             ps.setString(2, book.getName());
             ps.setString(3, book.getAuthor());
@@ -119,9 +114,10 @@ public class BookServiceImpl implements BookService {
             if (k == 1) {
                 responseCode = ResponseCode.SUCCESS.name();
             }
-        } catch (Exception e) {
-            responseCode += " : " + e.getMessage();
-            e.printStackTrace();
+
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao adicionar livro: " + e.getMessage());
         }
         return responseCode;
     }
@@ -129,43 +125,59 @@ public class BookServiceImpl implements BookService {
     @Override
     public String updateBookQtyById(String bookId, int quantity) throws StoreException {
         String responseCode = ResponseCode.FAILURE.name();
-        Connection con = DBUtil.getConnection();
-        try {
-            PreparedStatement ps = con.prepareStatement(updateBookQtyByIdQuery);
+
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(UPDATE_BOOK_QTY_BY_ID_QUERY)){
+
             ps.setInt(1, quantity);
             ps.setString(2, bookId);
             ps.executeUpdate();
             responseCode = ResponseCode.SUCCESS.name();
-        } catch (Exception e) {
-            responseCode += " : " + e.getMessage();
-            e.printStackTrace();
+
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao atualizar livro por ID: " + e.getMessage());
         }
         return responseCode;
     }
 
     @Override
     public List<Book> getBooksByCommaSeperatedBookIds(String commaSeperatedBookIds) throws StoreException {
+        if (commaSeperatedBookIds == null || commaSeperatedBookIds.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        List<String> bookIds = Arrays.stream(commaSeperatedBookIds.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .collect(Collectors.toList());
+
+        if (bookIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        String placeholders = String.join(",", Collections.nCopies(bookIds.size(), "?"));
+        String query = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK
+                + " WHERE " + BooksDBConstants.COLUMN_BARCODE + " IN ( " + placeholders + " )";
+
         List<Book> books = new ArrayList<Book>();
-        Connection con = DBUtil.getConnection();
-        try {
-            String getBooksByCommaSeperatedBookIdsQuery = "SELECT * FROM " + BooksDBConstants.TABLE_BOOK
-                    + " WHERE " +
-                    BooksDBConstants.COLUMN_BARCODE + " IN ( " + commaSeperatedBookIds + " )";
-            PreparedStatement ps = con.prepareStatement(getBooksByCommaSeperatedBookIdsQuery);
-            ResultSet rs = ps.executeQuery();
 
-            while (rs.next()) {
-                String bCode = rs.getString(1);
-                String bName = rs.getString(2);
-                String bAuthor = rs.getString(3);
-                int bPrice = rs.getInt(4);
-                int bQty = rs.getInt(5);
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(query)) {
 
-                Book book = new Book(bCode, bName, bAuthor, bPrice, bQty);
-                books.add(book);
+            for (int i = 0; i < bookIds.size(); i++) {
+                ps.setString(i + 1, bookIds.get(i));
             }
-        } catch (SQLException e) {
 
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    books.add(mapResultSetToBook(rs));
+                }
+            }
+
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao buscar livros por IDs: " + e.getMessage());
         }
         return books;
     }
@@ -173,9 +185,10 @@ public class BookServiceImpl implements BookService {
     @Override
     public String updateBook(Book book) throws StoreException {
         String responseCode = ResponseCode.FAILURE.name();
-        Connection con = DBUtil.getConnection();
-        try {
-            PreparedStatement ps = con.prepareStatement(updateBookByIdQuery);
+
+        try (Connection con = DBUtil.getConnection();
+            PreparedStatement ps = con.prepareStatement(UPDATE_BOOK_BY_ID_QUERY)){
+
             ps.setString(1, book.getName());
             ps.setString(2, book.getAuthor());
             ps.setDouble(3, book.getPrice());
@@ -183,11 +196,21 @@ public class BookServiceImpl implements BookService {
             ps.setString(5, book.getBarcode());
             ps.executeUpdate();
             responseCode = ResponseCode.SUCCESS.name();
-        } catch (Exception e) {
-            responseCode += " : " + e.getMessage();
-            e.printStackTrace();
+
+        } catch (SQLException e) {
+            throw new StoreException(ResponseCode.INTERNAL_SERVER_ERROR.name(),
+                    "Erro ao atualizar livro: " + e.getMessage());
         }
         return responseCode;
     }
 
+    private Book mapResultSetToBook(ResultSet rs) throws SQLException {
+        return new Book(
+                rs.getString(BooksDBConstants.COLUMN_BARCODE),
+                rs.getString(BooksDBConstants.COLUMN_NAME),
+                rs.getString(BooksDBConstants.COLUMN_AUTHOR),
+                rs.getDouble(BooksDBConstants.COLUMN_PRICE),
+                rs.getInt(BooksDBConstants.COLUMN_QUANTITY)
+        );
+    }
 }
