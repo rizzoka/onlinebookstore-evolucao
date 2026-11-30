@@ -35,7 +35,7 @@ public class UserServiceImpl implements UserService {
         return DBUtil.getConnection();
     }
 
-
+    // método para fazer login do usuário verificando as credenciais no banco de dados e armazenando o email na sessão (mais polido)
     @Override
     public User login(UserRole role, String email, String password, HttpSession session) throws StoreException {
         UserValidator.validateLoginCredentials(email, password);
@@ -57,12 +57,12 @@ public class UserServiceImpl implements UserService {
                 }
             }
         } catch (SQLException e) {
-            throw new StoreException("Erro ao fazer login: " + e.getMessage());
+           throw new StoreException("Erro ao fazer login: " + e.getMessage());
         }
         return null;
     }
 
-
+    // método para verificar se o usuário está logado com base na sessão e no papel do usuário
     @Override
     public boolean isLoggedIn(UserRole role, HttpSession session) {
         if (role == null){
@@ -71,7 +71,7 @@ public class UserServiceImpl implements UserService {
         return session != null && session.getAttribute(role.toString()) != null;
     }
 
-
+    // método para fazer logout do usuário removendo os atributos da sessão e invalidando a sessão
     @Override
     public boolean logout(HttpSession session) {
         if (session != null){
@@ -82,7 +82,7 @@ public class UserServiceImpl implements UserService {
         return true;
     }
 
-
+    // método para registrar um novo usuário no banco de dados após validar os dados do usuário
     @Override
     public String register(UserRole role, User user) throws StoreException {
         UserValidator.validateRegistration(user);
@@ -105,8 +105,8 @@ public class UserServiceImpl implements UserService {
         } catch (SQLException e) {
             if (e.getMessage() != null && e.getMessage().toLowerCase().contains("duplicate")){
                 return "Usuário já registrado com esse email!!";
-            }
-
+            } 
+            // lançando uma exceção personalizada para encapsular a mensagem de erro do banco de dados (UX)
             throw new StoreException("Erro ao registrar usuário." + e.getMessage());
         }
         return ResponseCode.FAILURE.name();
@@ -116,8 +116,8 @@ public class UserServiceImpl implements UserService {
         return UserRole.SELLER.equals(role) ? SELLER_ROLE_ID : CUSTOMER_ROLE_ID;
     }
 
-
-    private User mapResultSetToUser(ResultSet rs, String email) throws SQLException {
+    // método para mapear o ResultSet do banco de dados para um objeto User
+        private User mapResultSetToUser(ResultSet rs, String email) throws SQLException {
         User user = new User();
         user.setFirstName(rs.getString(UsersDBConstants.COLUMN_FIRSTNAME));
         user.setLastName(rs.getString(UsersDBConstants.COLUMN_LASTNAME));
